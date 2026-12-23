@@ -34,20 +34,7 @@
   const BAR_SELECTOR = '[aria-label="Аудиоплеер"]';
   const BAR_SEPARATOR_RE = /\s[—–]\s/;
 
-  // Discord отклоняет large_image длиннее 300 символов. VK иногда
-  // кладёт в один URL сразу несколько вариантов размера через запятую
-  // (например "_280x1280,1440x1440,1500x1500"), из-за чего ссылка
-  // вылезает за лимит — обрезаем до одного варианта размера вместо
-  // того чтобы совсем отказываться от обложки.
-  const MAX_IMAGE_URL_LENGTH = 300;
-  const MULTI_SIZE_RE = /(_\d+x\d+)(?:,\d+x\d+)+/;
-
   let pendingKey = null; // не даём двум запросам на один и тот же трек лететь одновременно
-
-  function shortenCoverUrl(url) {
-    if (url.length <= MAX_IMAGE_URL_LENGTH) return url;
-    return url.replace(MULTI_SIZE_RE, "$1");
-  }
 
   // Блок раскрытого плеера: поднимаемся от слайдера прогресса до
   // ближайшего предка, в котором уже есть ссылка на трек.
@@ -131,22 +118,16 @@
 
     if (!coverSrc) coverSrc = readMediaSessionCover(title);
 
-    let cover = null;
-    let coverStatus = "missing";
-    let coverLength = 0;
-
-    if (coverSrc) {
-      const shortened = shortenCoverUrl(coverSrc);
-      coverLength = shortened.length;
-      if (coverLength > MAX_IMAGE_URL_LENGTH) {
-        coverStatus = "too_long";
-      } else {
-        cover = shortened;
-        coverStatus = "ok";
-      }
-    }
-
-    return { title, artist, cover, coverStatus, coverLength, trackUrl };
+    // Ссылку отдаём как есть: если она слишком длинная для Discord,
+    // её сократит Python (cover_url.py).
+    return {
+      title,
+      artist,
+      cover: coverSrc,
+      coverStatus: coverSrc ? "ok" : "missing",
+      coverLength: coverSrc ? coverSrc.length : 0,
+      trackUrl,
+    };
   }
 
   function send(track) {

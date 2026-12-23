@@ -21,6 +21,7 @@ import time
 from pypresence.types import ActivityType
 
 from config import DEFAULT_LARGE_IMAGE_URL
+from cover_url import fit_cover_url
 from discord_presence import PresenceUpdateError
 from logger import log
 
@@ -100,7 +101,7 @@ class PresenceLoop:
                 f'ссылка длиннее лимита Discord ({track.get("coverLength")} символов)'
             )
         elif track.get("cover"):
-            large_image = track["cover"]
+            large_image = fit_cover_url(track["cover"]) or DEFAULT_LARGE_IMAGE_URL
 
         update_kwargs = dict(
             activity_type=ActivityType.LISTENING,
@@ -120,7 +121,10 @@ class PresenceLoop:
             used_cover = large_image != DEFAULT_LARGE_IMAGE_URL
             if used_cover:
                 messages.append(self._text("cover_rejected", exc))
-                log(f'Discord отклонил обложку для "{track["title"]}" — {track["artist"]}: {exc}')
+                log(
+                    f'Discord отклонил обложку для "{track["title"]}" — {track["artist"]}: {exc} '
+                    f'({len(large_image)} символов: {large_image})'
+                )
                 update_kwargs["large_image"] = DEFAULT_LARGE_IMAGE_URL
                 try:
                     self.presence.update(**update_kwargs)

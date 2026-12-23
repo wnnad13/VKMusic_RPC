@@ -12,7 +12,8 @@ main.py мог поймать её одним понятным типом и н�
 
 import time
 
-from pypresence import Presence, PipeClosed, DiscordNotFound
+from pypresence import Presence
+from pypresence.exceptions import ServerError
 
 
 class PresenceUpdateError(Exception):
@@ -25,24 +26,44 @@ class DiscordPresence:
         self.client_id = client_id
         self.rpc = None
 
+    @staticmethod
+    def _dispose(rpc):
+        """Закрывает соединение и его event loop. Незакрытое соединение
+        продолжает жить в Discord со своим последним треком, и вместо
+        текущей песни может показываться старая."""
+        if rpc is None:
+            return
+        try:
+            rpc.close()
+            return
+        except Exception:
+            pass  # соединение уже мертво — освобождаем то, что осталось
+        for release in (
+            lambda: rpc.loop.close(),
+            lambda: rpc.sock_writer._call_connection_lost(None),
+        ):
+            try:
+                release()
+            except Exception:
+                pass
+
     def connect(self, retries=5, delay=3):
         """Подключается к локальному клиенту Discord, повторяя попытку,
         если Discord ещё не запущен или пайп не готов."""
+        # Старое соединение закрываем до создания нового: pypresence
+        # переиспользует общий event loop, пока тот не закрыт.
+        old, self.rpc = self.rpc, None
+        self._dispose(old)
+
         last_exc = None
         for attempt in range(1, retries + 1):
             rpc = None
             try:
                 rpc = Presence(client_id=self.client_id)
                 rpc.connect()
-            except (DiscordNotFound, PipeClosed, Exception) as exc:
+            except Exception as exc:
                 last_exc = exc
-                # Освобождаем event loop неудачной попытки, иначе при
-                # долгом ожидании Discord они копились бы часами.
-                try:
-                    if rpc is not None:
-                        rpc.loop.close()
-                except Exception:
-                    pass
+                self._dispose(rpc)
                 time.sleep(delay)
             else:
                 self.rpc = rpc
@@ -73,22 +94,28 @@ class DiscordPresence:
         return False
 
     def update(self, **kwargs):
-        if self.rpc is None:
-            raise RuntimeError("Discord RPC не подключен, сначала вызови connect().")
-        try:
-            self.rpc.update(**kwargs)
-            return
-        except (PipeClosed, Exception) as first_exc:
-            # Возможно, Discord закрылся/перезапустился — пробуем
-            # переподключиться и повторить обновление. Ретраи здесь
-            # короче, чем при первом запуске (connect() по умолчанию):
-            # это может вызываться часто в фоновом цикле, и незачем
-            # блокировать его на 15 секунд при каждой проверке.
+        first_exc = "нет соединения"
+        if self.rpc is not None:
             try:
-                self.connect(retries=2, delay=1)
                 self.rpc.update(**kwargs)
-            except Exception as second_exc:
-                raise PresenceUpdateError(
-                    f"Discord отклонил обновление: {second_exc} "
-                    f"(первая попытка: {first_exc})"
-                ) from second_exc
+                return
+            except ServerError as exc:
+                # Discord ответил отказом: связь исправна, ему не
+                # понравились данные. Переподключение тут не поможет.
+                raise PresenceUpdateError(f"Discord отклонил обновление: {exc}") from exc
+            except Exception as exc:
+                first_exc = exc
+
+        # Возможно, Discord закрылся/перезапустился — пробуем
+        # переподключиться и повторить обновление. Ретраи здесь
+        # короче, чем при первом запуске (connect() по умолчанию):
+        # это может вызываться часто в фоновом цикле, и незачем
+        # блокировать его на 15 секунд при каждой проверке.
+        try:
+            self.connect(retries=2, delay=1)
+            self.rpc.update(**kwargs)
+        except Exception as second_exc:
+            raise PresenceUpdateError(
+                f"Не удалось отправить обновление: {second_exc} "
+                f"(первая попытка: {first_exc})"
+            ) from second_exc

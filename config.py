@@ -18,7 +18,7 @@ CONFIG_PATH = resource_path("config.txt")
 
 DEFAULT_LARGE_IMAGE_URL = (
     "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f3/"
-    "VK_Compact_Logo_%282021-present%29.svg/2048px-VK_Compact_Logo_%282021-present%29.svg.png"
+    "VK_Compact_Logo_%282021-present%29.svg/500px-VK_Compact_Logo_%282021-present%29.svg.png"
 )
 # По умолчанию маленькая картинка не задана — раньше тут был чужой
 # CDN-гиф и подпись "ivan", теперь пользователь сам решает.
