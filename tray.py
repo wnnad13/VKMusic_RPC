@@ -55,16 +55,20 @@ def quit_app(icon, item):
 
 
 def worker(icon, config, lang):
-    presence = DiscordPresence(DISCORD_CLIENT_ID)
-    try:
-        presence.connect()
-    except Exception as exc:
-        log(f"Не удалось подключиться к Discord: {exc}")
-        icon.title = "VKM RPC — нет связи с Discord"
-        return
-
     store = TrackStore()
     start_server(store, port=SERVER_PORT)
+
+    # Скрипт стартует вместе с Windows, а Discord запускается позже
+    # (или вообще вручную) — ждём его, пока не появится.
+    presence = DiscordPresence(DISCORD_CLIENT_ID)
+    icon.title = "VKM RPC — жду запуска Discord" if lang == "ru" else "VKM RPC — waiting for Discord"
+    connected = presence.wait_connect(
+        should_stop=lambda: not _running,
+        on_first_fail=lambda exc: log(f"Discord не запущен, жду его запуска: {exc}"),
+    )
+    if not connected:
+        return
+    log("Подключено к Discord")
 
     loop = PresenceLoop(store, presence, config, lang)
     icon.title = "VKM RPC — жду музыку" if lang == "ru" else "VKM RPC — waiting for music"

@@ -57,7 +57,9 @@ class PresenceLoop:
             self._maybe_resync()
             return None, []
 
-        key = f"{track.get('artist')}_{track.get('title')}"
+        # Обложка входит в ключ: при свёрнутом плеере VK обложки может не быть, и после
+        # раскрытия плеера статус должен обновиться даже без смены трека.
+        key = f"{track.get('artist')}_{track.get('title')}_{track.get('cover')}"
         if key == self.old_key:
             # Тот же трек, что и был — просто пересинхронизация на
             # случай перезапуска Discord, не полноценное обновление.

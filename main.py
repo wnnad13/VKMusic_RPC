@@ -76,12 +76,18 @@ def main():
     config = load_config()
     lang = config["lang"]
 
-    presence = DiscordPresence(DISCORD_CLIENT_ID)
-    print("Подключаюсь к Discord..." if lang == "ru" else "Connecting to Discord...")
-    presence.connect()
-
     store = TrackStore()
     start_server(store, port=SERVER_PORT)
+
+    presence = DiscordPresence(DISCORD_CLIENT_ID)
+    print("Подключаюсь к Discord..." if lang == "ru" else "Connecting to Discord...")
+    presence.wait_connect(
+        on_first_fail=lambda exc: print(
+            "Discord не запущен, жду его запуска (Ctrl+C — выход)..."
+            if lang == "ru"
+            else "Discord is not running, waiting for it (Ctrl+C to quit)..."
+        )
+    )
 
     loop = PresenceLoop(store, presence, config, lang)
     current_track = None
